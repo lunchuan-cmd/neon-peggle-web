@@ -679,7 +679,7 @@
                 }
             }
 
-            draw(ctx, w, h) {
+            draw(ctx, w, h, dt = 1) {
                 const cx = w / 2, cy = h / 2;
                 const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h));
                 grad.addColorStop(0, '#1a0a2e');
@@ -689,7 +689,7 @@
                 ctx.fillRect(0, 0, w, h);
 
                 this.stars.forEach(s => {
-                    s.z -= 3;
+                    s.z -= 3 * dt;
                     if(s.z <= 0) {
                         s.z = 2000;
                         s.x = Math.random() * 2000 - 1000;
@@ -753,13 +753,13 @@
                 }
             }
 
-            update() {
+            update(dt = 1) {
                 for(let i = this.particles.length - 1; i >= 0; i--) {
                     const p = this.particles[i];
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    p.vy += 0.15;
-                    p.life -= p.decay;
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vy += 0.15 * dt;
+                    p.life -= p.decay * dt;
                     if(p.life <= 0) this.particles.splice(i, 1);
                 }
             }
@@ -892,8 +892,8 @@
                 this.isAiming = false;
                 this.clearRatio = 0.82;
                 this.physicsTuning = {
-                    launchSpeed: 12.5,
-                    gravity: 0.22,
+                    launchSpeed: 8.8,
+                    gravity: 0.18,
                     airDragX: 0.996,
                     airDragY: 0.998,
                     wallBounce: 0.82,
@@ -901,6 +901,7 @@
                     pegJitter: 0.22,
                     guideSteps: 52
                 };
+                this.lastFrameTime = null;
                 this.catcher = { x: this.logicW / 2, width: 86, flash: 0 };
 
                 this.starfield = new Starfield();
@@ -1194,7 +1195,7 @@
                 setTimeout(() => div.remove(), 1500);
             }
 
-            update() {
+            update(dt = 1) {
                 if(this.state !== 'playing') return;
 
                 const now = Date.now();
@@ -1205,31 +1206,32 @@
                 }
 
                 if(this.feverActive) {
-                    this.feverTimer -= 1 / 60;
+                    this.feverTimer -= dt / 60;
                     if(this.feverTimer <= 0) {
                         this.feverActive = false;
                         this.feverTimer = 0;
                     }
                 }
 
-                this.catcher.x += (Math.max(this.catcher.width / 2, Math.min(this.logicW - this.catcher.width / 2, this.mouseX)) - this.catcher.x) * 0.18;
-                this.catcher.flash *= 0.9;
+                const catcherEase = 1 - Math.pow(1 - 0.18, dt);
+                this.catcher.x += (Math.max(this.catcher.width / 2, Math.min(this.logicW - this.catcher.width / 2, this.mouseX)) - this.catcher.x) * catcherEase;
+                this.catcher.flash *= Math.pow(0.9, dt);
 
                 this.pegs.forEach(p => {
                     if(p.type === 'powerup' || p.type === 'special') {
-                        p.pulse = (p.pulse || 0) + 0.1;
+                        p.pulse = (p.pulse || 0) + 0.1 * dt;
                     }
                 });
 
                 for(let i = this.balls.length - 1; i >= 0; i--) {
                     const b = this.balls[i];
 
-                    b.x += b.vx;
-                    b.y += b.vy;
-                    b.vy += this.physicsTuning.gravity;
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+                    b.vy += this.physicsTuning.gravity * dt;
 
-                    b.vx *= this.physicsTuning.airDragX;
-                    b.vy *= this.physicsTuning.airDragY;
+                    b.vx *= Math.pow(this.physicsTuning.airDragX, dt);
+                    b.vy *= Math.pow(this.physicsTuning.airDragY, dt);
 
                     if(b.x < b.radius) {
                         b.x = b.radius;
@@ -1266,7 +1268,7 @@
                     b.trail.push({x: b.x, y: b.y});
                     if(b.trail.length > 12) b.trail.shift();
 
-                    if(Math.random() < 0.4) {
+                    if(Math.random() < Math.min(0.45, 0.18 * dt)) {
                         this.particles.sparkle(b.x, b.y, b.isBomb ? '#ff006e' : '#fff');
                     }
 
@@ -1341,8 +1343,8 @@
                     }
                 }
 
-                this.particles.update();
-                if(this.shake > 0) this.shake *= 0.9;
+                this.particles.update(dt);
+                if(this.shake > 0) this.shake *= Math.pow(0.9, dt);
                 if(this.shake < 0.5) this.shake = 0;
 
                 if(this.targetHit >= this.totalTargets * this.clearRatio) {
@@ -1438,8 +1440,8 @@
                 setTimeout(() => b.remove(), 3000);
             }
 
-            draw() {
-                this.starfield.draw(this.ctx, this.canvas.width, this.canvas.height);
+            draw(dt = 1) {
+                this.starfield.draw(this.ctx, this.canvas.width, this.canvas.height, dt);
 
                 this.ctx.save();
                 this.ctx.translate(this.offsetX, this.offsetY);
@@ -1612,10 +1614,14 @@
                 this.ctx.restore();
             }
 
-            loop() {
-                this.update();
-                this.draw();
-                requestAnimationFrame(() => this.loop());
+            loop(timestamp = performance.now()) {
+                if(this.lastFrameTime == null) this.lastFrameTime = timestamp;
+                const deltaMs = timestamp - this.lastFrameTime;
+                this.lastFrameTime = timestamp;
+                const dt = Math.min(2, Math.max(0.25, deltaMs / (1000 / 60)));
+                this.update(dt);
+                this.draw(dt);
+                requestAnimationFrame((ts) => this.loop(ts));
             }
 
             updateUI() {
