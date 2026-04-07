@@ -910,6 +910,8 @@
 
                 this.mouseX = this.logicW / 2;
                 this.mouseY = 100;
+                this.lastAimX = this.logicW / 2;
+                this.lastAimY = 100;
                 this.launchHintShown = false;
 
                 this.init();
@@ -957,6 +959,8 @@
                 const trackMouse = (x, y) => {
                     this.mouseX = (x - this.offsetX) / this.scale;
                     this.mouseY = (y - this.offsetY) / this.scale;
+                    this.lastAimX = this.mouseX;
+                    this.lastAimY = this.mouseY;
                 };
 
                 const isUI = (target) => target && (target.closest('.btn') || target.closest('.powerup-btn'));
@@ -978,8 +982,12 @@
 
                 const endAim = (e) => {
                     if(!this.isAiming) return;
+                    if(e) {
+                        const point = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : (e.touches && e.touches[0] ? e.touches[0] : null);
+                        if(point) trackMouse(point.clientX, point.clientY);
+                    }
                     this.isAiming = false;
-                    this.launch(this.mouseX, this.mouseY);
+                    this.launch(this.lastAimX, this.lastAimY);
                     if(e && e.cancelable) e.preventDefault();
                 };
 
@@ -1123,7 +1131,11 @@
                 const startY = this.logicH - 60;
 
                 const dx = tx - startX;
-                const dy = ty - startY;
+                let dy = ty - startY;
+
+                if(dy > -35) {
+                    dy = -35;
+                }
 
                 if(dy >= -10) {
                     this.showFloat(this.t('shootUp'), startX, startY - 50, '#ff006e');
