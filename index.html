@@ -650,7 +650,7 @@
                 level: "第",
                 combo: "连击",
                 balls: "剩余球数",
-                goal: "目标: 消除75%橙色",
+                goal: "目标: 消除82%橙色",
                 newRecord: "🏆 新纪录!",
                 levelComplete: "关卡完成!",
                 got: "获得",
@@ -838,10 +838,12 @@
 
                     const dot = ball.vx * nx + ball.vy * ny;
                     if(dot < 0) {
-                        const bounce = 0.9;
+                        const bounce = window.game?.physicsTuning?.pegBounce ?? 0.84;
+                        const jitter = window.game?.physicsTuning?.pegJitter ?? 0.22;
                         ball.vx -= (1 + bounce) * dot * nx;
                         ball.vy -= (1 + bounce) * dot * ny;
-                        ball.vx += (Math.random() - 0.5) * 1;
+                        ball.vx += (Math.random() - 0.5) * jitter;
+                        ball.vy *= 0.995;
                     }
                     return true;
                 }
@@ -871,10 +873,12 @@
                 this.totalPlays = parseInt(localStorage.getItem('peggle_plays') || '0');
                 this.totalCoins = parseInt(localStorage.getItem('peggle_totalcoins') || '0');
 
-                this.ballsLeft = 12;
+                this.baseBalls = 9;
+                this.levelBallBudget = this.baseBalls;
+                this.ballsLeft = this.levelBallBudget;
                 this.balls = [];
                 this.pegs = [];
-                this.powerups = { multiball: 2, bomb: 1, guide: 1, extra: 0 };
+                this.powerups = { multiball: 1, bomb: 0, guide: 0, extra: 0 };
                 this.activePowerup = null;
 
                 this.combo = 0;
@@ -886,7 +890,18 @@
                 this.feverActive = false;
                 this.feverTimer = 0;
                 this.isAiming = false;
-                this.catcher = { x: this.logicW / 2, width: 120, flash: 0 };
+                this.clearRatio = 0.82;
+                this.physicsTuning = {
+                    launchSpeed: 12.5,
+                    gravity: 0.22,
+                    airDragX: 0.996,
+                    airDragY: 0.998,
+                    wallBounce: 0.82,
+                    pegBounce: 0.84,
+                    pegJitter: 0.22,
+                    guideSteps: 52
+                };
+                this.catcher = { x: this.logicW / 2, width: 86, flash: 0 };
 
                 this.starfield = new Starfield();
                 this.particles = new ParticleSystem();
@@ -984,7 +999,8 @@
             start() {
                 this.state = 'playing';
                 this.score = 0;
-                this.ballsLeft = 12;
+                this.levelBallBudget = this.baseBalls;
+                this.ballsLeft = this.levelBallBudget;
                 this.balls = [];
                 this.pegs = [];
                 this.combo = 0;
@@ -1012,7 +1028,8 @@
                 this.level++;
                 if(this.level > this.maxLevel) this.maxLevel = this.level;
 
-                this.ballsLeft = 12 + Math.floor(this.level / 2);
+                this.levelBallBudget = this.baseBalls + Math.floor(this.level / 3);
+                this.ballsLeft = this.levelBallBudget;
                 this.balls = [];
                 this.pegs = [];
                 this.combo = 0;
@@ -1034,19 +1051,19 @@
             generateLevel() {
                 this.pegs = [];
 
-                const rows = 5 + Math.min(this.level, 5);
-                const startY = 150;
-                const rowHeight = 70;
+                const rows = 6 + Math.min(this.level, 6);
+                const startY = 135;
+                const rowHeight = 62;
 
                 for(let r = 0; r < rows; r++) {
-                    const pegsInRow = r + 3;
+                    const pegsInRow = r + 4;
                     const spacing = this.logicW / (pegsInRow + 1);
 
                     for(let c = 0; c < pegsInRow; c++) {
                         const x = spacing * (c + 1);
                         const y = startY + r * rowHeight;
 
-                        const orangeRate = Math.max(0.3, 0.6 - (this.level - 1) * 0.05);
+                        const orangeRate = Math.min(0.72, 0.54 + (this.level - 1) * 0.03);
                         const isOrange = Math.random() < orangeRate;
 
                         this.pegs.push({
@@ -1064,7 +1081,7 @@
                 const blueCandidates = [];
                 this.pegs.forEach(p => { if(p.type === 'blue') blueCandidates.push(p); });
                 const shuffle = blueCandidates.sort(() => Math.random() - 0.5);
-                shuffle.slice(0, Math.min(2 + Math.floor(this.level / 2), shuffle.length)).forEach((p, idx) => {
+                shuffle.slice(0, Math.min(1 + Math.floor(this.level / 3), shuffle.length)).forEach((p, idx) => {
                     p.type = 'special';
                     p.specialType = idx % 2 === 0 ? 'blast' : 'fever';
                     p.color = p.specialType === 'blast' ? '#ff006e' : '#9d4edd';
@@ -1073,7 +1090,7 @@
                 });
 
                 const powerups = ['multiball', 'bomb', 'guide', 'extra'];
-                const numPowerups = 2 + Math.floor(this.level / 2);
+                const numPowerups = Math.max(1, Math.floor(this.level / 2));
 
                 for(let i = 0; i < numPowerups; i++) {
                     const r = Math.floor(Math.random() * rows);
@@ -1113,12 +1130,12 @@
                 }
 
                 const angle = Math.atan2(dy, dx);
-                const speed = 22;
+                const speed = this.physicsTuning.launchSpeed;
 
                 const count = this.activePowerup === 'multiball' ? 3 : 1;
 
                 for(let i = 0; i < count; i++) {
-                    const spread = count === 1 ? 0 : (i - 1) * 0.15;
+                    const spread = count === 1 ? 0 : (i - 1) * 0.1;
                     this.balls.push({
                         x: startX,
                         y: startY,
@@ -1209,22 +1226,22 @@
 
                     b.x += b.vx;
                     b.y += b.vy;
-                    b.vy += 0.35;
+                    b.vy += this.physicsTuning.gravity;
 
-                    b.vx *= 0.998;
-                    b.vy *= 0.998;
+                    b.vx *= this.physicsTuning.airDragX;
+                    b.vy *= this.physicsTuning.airDragY;
 
                     if(b.x < b.radius) {
                         b.x = b.radius;
-                        b.vx *= -0.9;
+                        b.vx *= -this.physicsTuning.wallBounce;
                     }
                     if(b.x > this.logicW - b.radius) {
                         b.x = this.logicW - b.radius;
-                        b.vx *= -0.9;
+                        b.vx *= -this.physicsTuning.wallBounce;
                     }
                     if(b.y < b.radius) {
                         b.y = b.radius;
-                        b.vy *= -0.9;
+                        b.vy *= -this.physicsTuning.wallBounce;
                     }
 
                     if(b.vy > 0 && b.y >= this.logicH - 34 && Math.abs(b.x - this.catcher.x) <= this.catcher.width / 2) {
@@ -1328,7 +1345,7 @@
                 if(this.shake > 0) this.shake *= 0.9;
                 if(this.shake < 0.5) this.shake = 0;
 
-                if(this.targetHit >= this.totalTargets * 0.75) {
+                if(this.targetHit >= this.totalTargets * this.clearRatio) {
                     this.levelComplete();
                 }
             }
@@ -1375,7 +1392,7 @@
             }
 
             checkEnd() {
-                if(this.targetHit < this.totalTargets * 0.75) {
+                if(this.targetHit < this.totalTargets * this.clearRatio) {
                     this.gameOver();
                 }
             }
@@ -1572,13 +1589,15 @@
                 this.ctx.moveTo(startX, startY);
 
                 let x = startX, y = startY;
-                let vx = Math.cos(angle) * 22;
-                let vy = Math.sin(angle) * 22;
+                let vx = Math.cos(angle) * this.physicsTuning.launchSpeed;
+                let vy = Math.sin(angle) * this.physicsTuning.launchSpeed;
 
-                for(let i = 0; i < 40; i++) {
+                for(let i = 0; i < this.physicsTuning.guideSteps; i++) {
                     x += vx;
                     y += vy;
-                    vy += 0.35;
+                    vy += this.physicsTuning.gravity;
+                    vx *= this.physicsTuning.airDragX;
+                    vy *= this.physicsTuning.airDragY;
                     this.ctx.lineTo(x, y);
 
                     for(let p of this.pegs) {
@@ -1603,11 +1622,11 @@
                 document.getElementById('score-value').textContent = this.score.toLocaleString();
                 document.getElementById('level-name').textContent = '第 ' + this.level + ' 关';
 
-                const target = Math.ceil(this.totalTargets * 0.75);
+                const target = Math.ceil(this.totalTargets * this.clearRatio);
                 const pct = target > 0 ? Math.min((this.targetHit / target) * 100, 100) : 0;
                 document.getElementById('progress-fill').style.width = pct + '%';
 
-                document.getElementById('ammo-fill').style.width = Math.min((this.ballsLeft / 15) * 100, 100) + '%';
+                document.getElementById('ammo-fill').style.width = Math.min((this.ballsLeft / Math.max(this.levelBallBudget, this.ballsLeft, 1)) * 100, 100) + '%';
                 document.getElementById('ammo-text').textContent = '剩余球数: ' + this.ballsLeft + (this.feverActive ? ' | FEVER中' : ' | Fever ' + Math.floor(this.fever) + '%');
 
                 document.getElementById('shop-coins').textContent = this.coins;
