@@ -1,0 +1,11 @@
+{
+  "name": "霓虹幻幻球",
+  "short_name": "霓虹幻幻球",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "lang": "zh-CN",
+  "orientation": "portrait",
+  "description": "手机和外网都能直接玩的霓虹街机弹球小游戏"
+}
