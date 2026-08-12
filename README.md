@@ -1,23 +1,19 @@
-# neon-peggle-web
+# 🕹 Neon Peggle — 霓虹弹珠 H5 游戏
 
-这是一个可静态部署的 H5 版本，手机浏览器可直接打开游玩。
+移动端友好的霓虹风格 Peggle 游戏。**点击即玩，无需安装**：
 
-## 文件
-- `index.html` 游戏入口
-- `manifest.webmanifest` PWA 清单
-- `sw.js` 离线缓存
+👉 **在线试玩：** https://lunchuan-cmd.github.io/neon-peggle-web/
 
-## 部署方式
-把整个目录上传到任意静态托管即可：
-- Cloudflare Pages
-- Vercel
-- GitHub Pages
-- Netlify
-- 任意 Nginx / OSS 静态站点
+## ✨ 特性
+- 📱 手机浏览器直接玩，PWA 可安装到主屏幕
+- 🌈 霓虹视觉效果，夜光弹珠
+- 🎯 经典 Peggle 玩法：瞄准、发射、连击得分
 
-## 本地预览
+## 🛠 技术栈
+纯 HTML/CSS/JS，零依赖，静态托管即可运行
+
+## 🚀 本地运行
 ```bash
-cd /Users/kelesheying/projects/neon-peggle-web
 python3 -m http.server 8080
+# 打开 http://localhost:8080
 ```
-然后打开：`http://localhost:8080`
